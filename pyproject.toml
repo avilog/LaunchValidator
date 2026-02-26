@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "launch-validator"
+version = "1.0.0"
+description = "Comprehensive startup idea validator that challenges assumptions and stress-tests viability"
+requires-python = ">=3.10"
+dependencies = [
+    "rich>=13.0",
+    "pydantic>=2.0",
+]
+
+[project.scripts]
+launch-validator = "launch_validator.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["launch_validator*"]
