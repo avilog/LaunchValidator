@@ -35,6 +35,10 @@ pip install rich pydantic
 pip install rich pydantic openai          # OpenAI (GPT-4o)
 pip install rich pydantic anthropic       # Anthropic (Claude)
 pip install rich pydantic google-genai    # Google (Gemini)
+pip install rich pydantic ollama          # Ollama (local models)
+
+# With response caching (recommended — saves time & API cost on repeated runs)
+pip install rich pydantic langchain-core langchain-community
 ```
 
 ### Interactive Mode (Recommended)
@@ -45,7 +49,7 @@ python -m launch_validator.cli
 
 The CLI walks you through:
 1. **Analysis mode selection** — choose rule-based (offline) or LLM-powered analysis
-2. **LLM provider selection** — if LLM mode, pick OpenAI, Anthropic, or Google
+2. **LLM provider selection** — if LLM mode, pick OpenAI, Anthropic, Google, or Ollama (local)
 3. **Guided interview** — collects your profile and idea details
 4. **Full validation report** — generated using your chosen analysis engine
 
@@ -98,8 +102,9 @@ from launch_validator.llm.providers import create_provider
 from launch_validator.llm_engine import validate_with_llm
 
 config = LLMConfig(
-    provider=LLMProviderType.OPENAI,   # or ANTHROPIC, GOOGLE
-    api_key="your-api-key",
+    provider=LLMProviderType.OPENAI,   # or ANTHROPIC, GOOGLE, OLLAMA
+    api_key="your-api-key",            # not needed for Ollama
+    use_cache=True,                    # LangChain SQLite cache (default: True)
 )
 provider = create_provider(config)
 report = validate_with_llm(idea, profile, provider)
@@ -116,19 +121,49 @@ PYTHONPATH=. python examples/demo.py
 PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai
 PYTHONPATH=. ANTHROPIC_API_KEY=sk-... python examples/demo.py --provider anthropic
 PYTHONPATH=. GOOGLE_API_KEY=... python examples/demo.py --provider google
+
+# Local models via Ollama (no API key needed)
+PYTHONPATH=. python examples/demo.py --provider ollama
+PYTHONPATH=. python examples/demo.py --provider ollama --model mistral
+
+# Disable cache for a fresh analysis
+PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai --no-cache
 ```
 
 ## LLM Providers
 
-LaunchValidator supports three LLM providers for AI-powered analysis:
+LaunchValidator supports four LLM providers for AI-powered analysis:
 
 | Provider | Default Model | API Key Env Var | Install Extra |
 |----------|--------------|-----------------|---------------|
 | **OpenAI** | `gpt-4o` | `OPENAI_API_KEY` | `pip install openai` |
 | **Anthropic** | `claude-sonnet-4-20250514` | `ANTHROPIC_API_KEY` | `pip install anthropic` |
 | **Google** | `gemini-2.0-flash` | `GOOGLE_API_KEY` | `pip install google-genai` |
+| **Ollama** | `llama3.2` | *(none — local)* | `pip install ollama` |
 
 You can override the default model when prompted in the CLI or via the `model` parameter in `LLMConfig`.
+
+### Ollama (Local Models)
+
+Run models locally with no API key and no data leaving your machine:
+
+1. [Install Ollama](https://ollama.com/)
+2. Pull a model: `ollama pull llama3.2`
+3. Run LaunchValidator: `python -m launch_validator.cli` and select **Ollama**
+
+Any model available in your local Ollama installation can be used.
+
+## Response Caching
+
+LLM responses are cached by default using a LangChain SQLite cache stored at `.cache/llm_cache.db`. This means:
+
+- **Repeated runs** with the same idea/profile return instantly (no API call).
+- **Saves money** on cloud provider API costs.
+- **Works with all providers** including Ollama.
+
+To disable caching, answer "No" when prompted in the CLI, or pass `--no-cache` in the demo, or set `use_cache=False` in `LLMConfig`.
+
+To clear the cache, delete `.cache/llm_cache.db`.
 
 ## How Scoring Works
 
@@ -181,9 +216,10 @@ launch_validator/
 ├── report.py                 # Rich terminal + Markdown report generation
 ├── llm/                      # LLM provider abstraction
 │   ├── base.py               # Abstract LLMProvider interface
+│   ├── cache.py              # LangChain SQLite response cache wrapper
 │   ├── config.py             # Provider config, model defaults, env vars
 │   ├── prompt.py             # System & user prompts for LLM analysis
-│   └── providers.py          # OpenAI, Anthropic, Google implementations
+│   └── providers.py          # OpenAI, Anthropic, Google, Ollama implementations
 ├── data/
 │   ├── red_flags.py          # 24+ failure pattern definitions
 │   └── challenge_questions.py # Devil's advocate question library

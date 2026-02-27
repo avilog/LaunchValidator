@@ -15,6 +15,12 @@ Usage:
 
     # LLM-powered with Google
     PYTHONPATH=. GOOGLE_API_KEY=... python examples/demo.py --provider google
+
+    # LLM-powered with Ollama (local, no API key)
+    PYTHONPATH=. python examples/demo.py --provider ollama
+
+    # Disable cache
+    PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai --no-cache
 """
 
 import argparse
@@ -36,7 +42,7 @@ def main():
     parser = argparse.ArgumentParser(description="LaunchValidator Demo")
     parser.add_argument(
         "--provider",
-        choices=["openai", "anthropic", "google"],
+        choices=["openai", "anthropic", "google", "ollama"],
         default=None,
         help="LLM provider to use. If omitted, uses rule-based analysis.",
     )
@@ -44,6 +50,17 @@ def main():
         "--model",
         default="",
         help="Override the default model for the chosen provider.",
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        default=False,
+        help="Disable LLM response caching (cache is ON by default).",
+    )
+    parser.add_argument(
+        "--ollama-host",
+        default="",
+        help="Ollama server URL (default: http://localhost:11434).",
     )
     args = parser.parse_args()
 
@@ -107,13 +124,23 @@ def main():
         from launch_validator.llm_engine import validate_with_llm
 
         provider_type = LLMProviderType(args.provider)
-        env_var = API_KEY_ENV_VARS[provider_type]
-        api_key = os.environ.get(env_var, "")
-        if not api_key:
-            print(f"Error: Set {env_var} environment variable to use {args.provider} provider.")
-            sys.exit(1)
 
-        config = LLMConfig(provider=provider_type, api_key=api_key, model=args.model)
+        # Ollama doesn't need an API key
+        api_key = ""
+        if provider_type != LLMProviderType.OLLAMA:
+            env_var = API_KEY_ENV_VARS[provider_type]
+            api_key = os.environ.get(env_var, "")
+            if not api_key:
+                print(f"Error: Set {env_var} environment variable to use {args.provider} provider.")
+                sys.exit(1)
+
+        config = LLMConfig(
+            provider=provider_type,
+            api_key=api_key,
+            model=args.model,
+            use_cache=not args.no_cache,
+            ollama_host=args.ollama_host,
+        )
         provider = create_provider(config)
         print(f"Using LLM provider: {provider.name}")
         report = validate_with_llm(idea, profile, provider)

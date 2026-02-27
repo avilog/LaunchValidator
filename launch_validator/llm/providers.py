@@ -100,14 +100,59 @@ class GoogleProvider(LLMProvider):
         return f"Google ({self._model})"
 
 
+class OllamaProvider(LLMProvider):
+    """Ollama provider for local models."""
+
+    def __init__(self, config: LLMConfig) -> None:
+        try:
+            import ollama
+        except ImportError:
+            raise ImportError(
+                "Ollama provider requires the 'ollama' package. "
+                "Install it with: pip install launch-validator[ollama]"
+            )
+        self._ollama = ollama
+        self._model = config.effective_model
+        self._host = config.ollama_host or None
+
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        client_kwargs = {}
+        if self._host:
+            client_kwargs["host"] = self._host
+        client = self._ollama.Client(**client_kwargs)
+        response = client.chat(
+            model=self._model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        )
+        return response.message.content or ""
+
+    @property
+    def name(self) -> str:
+        return f"Ollama ({self._model})"
+
+
 _PROVIDER_MAP: dict[LLMProviderType, type[LLMProvider]] = {
     LLMProviderType.OPENAI: OpenAIProvider,
     LLMProviderType.ANTHROPIC: AnthropicProvider,
     LLMProviderType.GOOGLE: GoogleProvider,
+    LLMProviderType.OLLAMA: OllamaProvider,
 }
 
 
 def create_provider(config: LLMConfig) -> LLMProvider:
-    """Factory: create an LLM provider from config."""
+    """Factory: create an LLM provider from config.
+
+    If caching is enabled in config, wraps the provider with a LangChain
+    SQLite cache layer.
+    """
     cls = _PROVIDER_MAP[config.provider]
-    return cls(config)
+    provider = cls(config)
+
+    if config.use_cache:
+        from launch_validator.llm.cache import CachedProvider
+        provider = CachedProvider(provider)
+
+    return provider
