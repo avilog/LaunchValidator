@@ -47,11 +47,11 @@ The JSON must match this exact schema:
     }
   ],
   "market_analysis": {
-    "tam_description": "<total addressable market>",
-    "sam_description": "<serviceable addressable market>",
+    "tam_description": "<total addressable market — cite source with [N]>",
+    "sam_description": "<serviceable addressable market — cite source with [N]>",
     "som_description": "<serviceable obtainable market>",
-    "growth_signals": ["<positive market trend>", ...],
-    "headwinds": ["<market risk or headwind>", ...]
+    "growth_signals": ["<positive market trend — cite source with [N] when stating figures>", ...],
+    "headwinds": ["<market risk or headwind — cite source with [N] when stating figures>", ...]
   },
   "founder_fit": {
     "overall_fit_score": <float 0-10>,
@@ -66,10 +66,10 @@ The JSON must match this exact schema:
     "scale_100x": ["<what breaks at 100x>", ...]
   },
   "unit_economics": {
-    "estimated_cac": "<customer acquisition cost estimate>",
+    "estimated_cac": "<customer acquisition cost estimate — cite source with [N] for benchmarks>",
     "estimated_ltv": "<lifetime value estimate>",
     "ltv_cac_ratio": "<ratio and assessment>",
-    "gross_margin_estimate": "<margin estimate>",
+    "gross_margin_estimate": "<margin estimate — cite source with [N] for industry benchmarks>",
     "breakeven_analysis": "<path to breakeven>",
     "verdict": "<economics verdict>"
   },
@@ -84,7 +84,15 @@ The JSON must match this exact schema:
   },
   "strengths": ["<key strength>", ...],
   "critical_challenges": ["<key challenge>", ...],
-  "next_steps": ["<prioritized action item>", ...]
+  "next_steps": ["<prioritized action item>", ...],
+  "references": [
+    {
+      "id": 1,
+      "source": "<publisher or organization name, e.g. Grand View Research, Statista, IBISWorld>",
+      "url": "<direct URL to the report or data page so the reader can verify>",
+      "detail": "<what this reference supports, e.g. 'Global accounting software market size and forecast'>"
+    }
+  ]
 }
 
 RULES:
@@ -97,6 +105,20 @@ Competitive Position (0.15), Execution Readiness (0.10).
 - Scores should be honest: most ideas score 30-65. A score above 75 is exceptional.
 - The overall_score should be the weighted average of dimensions (scaled to 100) minus \
 red flag penalties (fatal: -15, serious: -5, caution: -2), clamped to 0-100.
+
+CITATION RULES (IMPORTANT):
+- Whenever you state a factual claim — market size, growth rate, industry benchmark, \
+competitor revenue, pricing data, CAGR, adoption statistics, etc. — you MUST add an \
+inline citation like [1], [2], etc.
+- Collect ALL cited sources in the "references" array at the end with id, source name, \
+url, and detail.
+- Provide real, verifiable sources: industry reports (Grand View Research, Mordor \
+Intelligence, Statista, IBISWorld, Gartner, McKinsey, CB Insights), SEC filings, \
+credible news outlets, or well-known datasets. Prefer sources the reader can actually \
+look up.
+- If you are estimating rather than citing a hard number, say "estimated" or "approx." \
+and still cite the closest available source that informed your estimate.
+- Aim for at least 3-8 references per report. More is better if the claims warrant it.
 """
 
 

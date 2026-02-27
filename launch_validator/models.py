@@ -165,6 +165,15 @@ class MVPRecommendation:
     wizard_of_oz_opportunities: list[str] = field(default_factory=list)
 
 
+@dataclass
+class Reference:
+    """A verifiable source backing a factual claim in the report."""
+    id: int                    # citation number [1], [2], ...
+    source: str                # e.g. "Grand View Research", "Statista"
+    url: str = ""              # URL for the reader to verify
+    detail: str = ""           # what the reference supports
+
+
 # ── Final Report ─────────────────────────────────────────────────────────────
 
 @dataclass
@@ -185,3 +194,4 @@ class ValidationReport:
     strengths: list[str] = field(default_factory=list)
     critical_challenges: list[str] = field(default_factory=list)
     next_steps: list[str] = field(default_factory=list)
+    references: list[Reference] = field(default_factory=list)

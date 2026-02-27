@@ -242,6 +242,17 @@ def print_report(report: ValidationReport, console: Console | None = None) -> No
             c.print(f"    [bold]{i}.[/bold] {step}")
         c.print()
 
+    # ─── References ───
+    if report.references:
+        c.print(Panel("[bold]REFERENCES & SOURCES[/bold]", border_style="dim"))
+        for ref in report.references:
+            url_part = f"  [link={ref.url}]{ref.url}[/link]" if ref.url else ""
+            detail_part = f" — {ref.detail}" if ref.detail else ""
+            c.print(f"  [bold dim]\\[{ref.id}][/bold dim] [bold]{ref.source}[/bold]{detail_part}")
+            if url_part:
+                c.print(f"      {url_part}")
+        c.print()
+
 
 # ── Markdown Report ──────────────────────────────────────────────────────────
 
@@ -429,6 +440,18 @@ def generate_markdown(report: ValidationReport) -> str:
         a("### Prioritized Next Steps")
         for i, step in enumerate(report.next_steps, 1):
             a(f"{i}. {step}")
+        a("")
+
+    # References
+    if report.references:
+        a("## References & Sources")
+        a("")
+        for ref in report.references:
+            source_text = f"**{ref.source}**"
+            if ref.url:
+                source_text = f"[{ref.source}]({ref.url})"
+            detail_part = f" — {ref.detail}" if ref.detail else ""
+            a(f"[{ref.id}] {source_text}{detail_part}  ")
         a("")
 
     a("---")
