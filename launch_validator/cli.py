@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 from rich.console import Console
@@ -10,6 +11,7 @@ from rich.prompt import Prompt, IntPrompt, Confirm
 from rich.text import Text
 
 from launch_validator.engine import validate
+from launch_validator.llm.config import LLMConfig, LLMProviderType, API_KEY_ENV_VARS
 from launch_validator.models import (
     ExperienceLevel,
     RiskTolerance,
@@ -199,6 +201,68 @@ def collect_idea() -> StartupIdea:
     return idea
 
 
+# ── LLM Selection ───────────────────────────────────────────────────────────
+
+def choose_analysis_mode() -> LLMConfig | None:
+    """Let the user choose between rule-based and LLM-powered analysis.
+
+    Returns:
+        An LLMConfig if LLM mode is selected, or None for rule-based mode.
+    """
+    console.print(Panel(
+        "[bold]ANALYSIS MODE[/bold]\n"
+        "Choose how your idea will be analyzed.\n\n"
+        "[bold cyan]Rule-based[/bold cyan]: Fast, deterministic, offline — uses built-in heuristics.\n"
+        "[bold magenta]LLM-powered[/bold magenta]: Deep, nuanced analysis powered by an AI model.\n"
+        "[dim]LLM mode requires an API key for the chosen provider.[/dim]",
+        border_style="cyan",
+        padding=(1, 2),
+    ))
+
+    mode = _choose(
+        "Analysis mode:",
+        {
+            "rules": "Rule-based (offline, no API key needed)",
+            "llm": "LLM-powered (requires API key)",
+        },
+        default="rules",
+    )
+
+    if mode == "rules":
+        return None
+
+    # Provider selection
+    provider_key = _choose(
+        "Choose your LLM provider:",
+        {
+            "openai": "OpenAI (GPT-4o)",
+            "anthropic": "Anthropic (Claude)",
+            "google": "Google (Gemini)",
+        },
+        default="openai",
+    )
+    provider_type = LLMProviderType(provider_key)
+
+    # API key — check env first, then prompt
+    env_var = API_KEY_ENV_VARS[provider_type]
+    api_key = os.environ.get(env_var, "").strip()
+
+    if api_key:
+        console.print(f"  [green]Using API key from ${env_var}[/green]")
+    else:
+        api_key = _ask(
+            f"Enter your {provider_type.value.title()} API key (or set ${env_var})",
+            required=True,
+        )
+
+    # Optional model override
+    from launch_validator.llm.config import DEFAULT_MODELS
+    default_model = DEFAULT_MODELS[provider_type]
+    model = _ask(f"Model name (default: {default_model})", default="")
+
+    return LLMConfig(provider=provider_type, api_key=api_key, model=model)
+
+
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 def main() -> None:
@@ -217,12 +281,39 @@ def main() -> None:
     ))
 
     try:
+        llm_config = choose_analysis_mode()
         profile = collect_profile()
         idea = collect_idea()
 
         console.print("\n")
-        with console.status("[bold cyan]Running validation analysis...[/bold cyan]", spinner="dots"):
-            report = validate(idea, profile)
+
+        if llm_config is not None:
+            # LLM-powered analysis
+            from launch_validator.llm.providers import create_provider
+            from launch_validator.llm_engine import validate_with_llm
+
+            try:
+                provider = create_provider(llm_config)
+            except ImportError as e:
+                console.print(f"\n  [red]Error:[/red] {e}")
+                console.print("  [dim]Falling back to rule-based analysis.[/dim]\n")
+                llm_config = None
+
+        if llm_config is not None:
+            with console.status(
+                f"[bold cyan]Running LLM-powered analysis via {provider.name}...[/bold cyan]",
+                spinner="dots",
+            ):
+                try:
+                    report = validate_with_llm(idea, profile, provider)
+                except Exception as e:
+                    console.print(f"\n  [red]LLM analysis failed:[/red] {e}")
+                    console.print("  [dim]Falling back to rule-based analysis.[/dim]\n")
+                    with console.status("[bold cyan]Running rule-based analysis...[/bold cyan]", spinner="dots"):
+                        report = validate(idea, profile)
+        else:
+            with console.status("[bold cyan]Running rule-based analysis...[/bold cyan]", spinner="dots"):
+                report = validate(idea, profile)
 
         console.print("\n")
         print_report(report, console)

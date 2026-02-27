@@ -1,5 +1,25 @@
 #!/usr/bin/env python3
-"""Demo: validate a startup idea programmatically (non-interactive)."""
+"""Demo: validate a startup idea programmatically (non-interactive).
+
+Supports both rule-based and LLM-powered analysis.
+
+Usage:
+    # Rule-based (default, no API key needed)
+    PYTHONPATH=. python examples/demo.py
+
+    # LLM-powered with OpenAI
+    PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai
+
+    # LLM-powered with Anthropic
+    PYTHONPATH=. ANTHROPIC_API_KEY=sk-... python examples/demo.py --provider anthropic
+
+    # LLM-powered with Google
+    PYTHONPATH=. GOOGLE_API_KEY=... python examples/demo.py --provider google
+"""
+
+import argparse
+import os
+import sys
 
 from launch_validator.engine import validate
 from launch_validator.models import (
@@ -13,6 +33,20 @@ from launch_validator.report import print_report, save_report
 
 
 def main():
+    parser = argparse.ArgumentParser(description="LaunchValidator Demo")
+    parser.add_argument(
+        "--provider",
+        choices=["openai", "anthropic", "google"],
+        default=None,
+        help="LLM provider to use. If omitted, uses rule-based analysis.",
+    )
+    parser.add_argument(
+        "--model",
+        default="",
+        help="Override the default model for the chosen provider.",
+    )
+    args = parser.parse_args()
+
     # ── Define Founder Profile ────────────────────────────────────────────
     profile = UserProfile(
         name="Alex Chen",
@@ -67,7 +101,25 @@ def main():
     )
 
     # ── Run Validation ────────────────────────────────────────────────────
-    report = validate(idea, profile)
+    if args.provider:
+        from launch_validator.llm.config import LLMConfig, LLMProviderType, API_KEY_ENV_VARS
+        from launch_validator.llm.providers import create_provider
+        from launch_validator.llm_engine import validate_with_llm
+
+        provider_type = LLMProviderType(args.provider)
+        env_var = API_KEY_ENV_VARS[provider_type]
+        api_key = os.environ.get(env_var, "")
+        if not api_key:
+            print(f"Error: Set {env_var} environment variable to use {args.provider} provider.")
+            sys.exit(1)
+
+        config = LLMConfig(provider=provider_type, api_key=api_key, model=args.model)
+        provider = create_provider(config)
+        print(f"Using LLM provider: {provider.name}")
+        report = validate_with_llm(idea, profile, provider)
+    else:
+        print("Using rule-based analysis (pass --provider to use an LLM)")
+        report = validate(idea, profile)
 
     # ── Display Results ───────────────────────────────────────────────────
     print_report(report)
