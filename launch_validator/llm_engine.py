@@ -14,6 +14,7 @@ from launch_validator.models import (
     MarketAnalysis,
     MVPRecommendation,
     RedFlag,
+    Reference,
     ScaleStressTest,
     Severity,
     StartupIdea,
@@ -134,6 +135,16 @@ def _parse_report(data: dict, idea: StartupIdea, profile: UserProfile) -> Valida
         wizard_of_oz_opportunities=mvp_data.get("wizard_of_oz_opportunities", []),
     )
 
+    references = [
+        Reference(
+            id=int(r.get("id", i + 1)),
+            source=r.get("source", ""),
+            url=r.get("url", ""),
+            detail=r.get("detail", ""),
+        )
+        for i, r in enumerate(data.get("references", []))
+    ]
+
     overall_score = min(max(float(data.get("overall_score", 0)), 0), 100)
     verdict = _VERDICT_MAP.get(data.get("verdict", "risky"), Verdict.RISKY)
     verdict_summary = data.get("verdict_summary", "")
@@ -155,6 +166,7 @@ def _parse_report(data: dict, idea: StartupIdea, profile: UserProfile) -> Valida
         strengths=data.get("strengths", []),
         critical_challenges=data.get("critical_challenges", []),
         next_steps=data.get("next_steps", []),
+        references=references,
     )
 
 
