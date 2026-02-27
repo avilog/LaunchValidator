@@ -16,7 +16,16 @@ dependencies = [
 openai = ["openai>=1.0"]
 anthropic = ["anthropic>=0.30"]
 google = ["google-genai>=1.0"]
-all-llm = ["openai>=1.0", "anthropic>=0.30", "google-genai>=1.0"]
+ollama = ["ollama>=0.4"]
+cache = ["langchain-core>=0.3", "langchain-community>=0.3"]
+all-llm = [
+    "openai>=1.0",
+    "anthropic>=0.30",
+    "google-genai>=1.0",
+    "ollama>=0.4",
+    "langchain-core>=0.3",
+    "langchain-community>=0.3",
+]
 
 [project.scripts]
 launch-validator = "launch_validator.cli:main"

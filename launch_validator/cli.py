@@ -214,7 +214,7 @@ def choose_analysis_mode() -> LLMConfig | None:
         "Choose how your idea will be analyzed.\n\n"
         "[bold cyan]Rule-based[/bold cyan]: Fast, deterministic, offline — uses built-in heuristics.\n"
         "[bold magenta]LLM-powered[/bold magenta]: Deep, nuanced analysis powered by an AI model.\n"
-        "[dim]LLM mode requires an API key for the chosen provider.[/dim]",
+        "[dim]LLM mode requires an API key (cloud) or Ollama running locally.[/dim]",
         border_style="cyan",
         padding=(1, 2),
     ))
@@ -223,7 +223,7 @@ def choose_analysis_mode() -> LLMConfig | None:
         "Analysis mode:",
         {
             "rules": "Rule-based (offline, no API key needed)",
-            "llm": "LLM-powered (requires API key)",
+            "llm": "LLM-powered (cloud or local)",
         },
         default="rules",
     )
@@ -238,29 +238,51 @@ def choose_analysis_mode() -> LLMConfig | None:
             "openai": "OpenAI (GPT-4o)",
             "anthropic": "Anthropic (Claude)",
             "google": "Google (Gemini)",
+            "ollama": "Ollama (local models, no API key)",
         },
         default="openai",
     )
     provider_type = LLMProviderType(provider_key)
 
-    # API key — check env first, then prompt
-    env_var = API_KEY_ENV_VARS[provider_type]
-    api_key = os.environ.get(env_var, "").strip()
-
-    if api_key:
-        console.print(f"  [green]Using API key from ${env_var}[/green]")
-    else:
-        api_key = _ask(
-            f"Enter your {provider_type.value.title()} API key (or set ${env_var})",
-            required=True,
+    # API key — Ollama doesn't need one
+    api_key = ""
+    ollama_host = ""
+    if provider_type == LLMProviderType.OLLAMA:
+        ollama_host = _ask(
+            "Ollama host (default: http://localhost:11434)",
+            default="",
         )
+    else:
+        env_var = API_KEY_ENV_VARS[provider_type]
+        api_key = os.environ.get(env_var, "").strip()
+
+        if api_key:
+            console.print(f"  [green]Using API key from ${env_var}[/green]")
+        else:
+            api_key = _ask(
+                f"Enter your {provider_type.value.title()} API key (or set ${env_var})",
+                required=True,
+            )
 
     # Optional model override
     from launch_validator.llm.config import DEFAULT_MODELS
     default_model = DEFAULT_MODELS[provider_type]
     model = _ask(f"Model name (default: {default_model})", default="")
 
-    return LLMConfig(provider=provider_type, api_key=api_key, model=model)
+    # Cache toggle (on by default)
+    use_cache = Confirm.ask(
+        "  Enable response caching? (speeds up repeated runs)",
+        default=True,
+        console=console,
+    )
+
+    return LLMConfig(
+        provider=provider_type,
+        api_key=api_key,
+        model=model,
+        use_cache=use_cache,
+        ollama_host=ollama_host,
+    )
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
