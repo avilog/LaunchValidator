@@ -4,13 +4,19 @@ build-backend = "setuptools.backends._legacy:_Backend"
 
 [project]
 name = "launch-validator"
-version = "1.0.0"
-description = "Comprehensive startup idea validator that challenges assumptions and stress-tests viability"
+version = "2.0.0"
+description = "Comprehensive startup idea validator that challenges assumptions and stress-tests viability — now with LLM-powered analysis"
 requires-python = ">=3.10"
 dependencies = [
     "rich>=13.0",
     "pydantic>=2.0",
 ]
+
+[project.optional-dependencies]
+openai = ["openai>=1.0"]
+anthropic = ["anthropic>=0.30"]
+google = ["google-genai>=1.0"]
+all-llm = ["openai>=1.0", "anthropic>=0.30", "google-genai>=1.0"]
 
 [project.scripts]
 launch-validator = "launch_validator.cli:main"

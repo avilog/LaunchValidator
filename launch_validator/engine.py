@@ -1,4 +1,9 @@
-"""Core validation engine — orchestrates all modules and produces the final ValidationReport."""
+"""Core validation engine — orchestrates all modules and produces the final ValidationReport.
+
+Provides two analysis modes:
+- ``validate(idea, profile)`` — rule-based, deterministic, offline.
+- ``validate_with_llm(idea, profile, provider)`` — LLM-powered, deep analysis.
+"""
 
 from __future__ import annotations
 
@@ -17,6 +22,9 @@ from launch_validator.modules.mvp_advisor import recommend_mvp
 from launch_validator.modules.red_flag_detector import detect_red_flags
 from launch_validator.modules.scale_stress_test import run_stress_test
 from launch_validator.modules.unit_economics import analyze_unit_economics
+
+# Re-export LLM engine for convenience
+from launch_validator.llm_engine import validate_with_llm  # noqa: F401
 
 
 # ── Dimension Scoring ────────────────────────────────────────────────────────

@@ -28,7 +28,13 @@ Given your **founder profile** (skills, experience, resources, ambitions) and yo
 ### Install
 
 ```bash
+# Core (rule-based analysis, no API key needed)
 pip install rich pydantic
+
+# With LLM support (choose one or all)
+pip install rich pydantic openai          # OpenAI (GPT-4o)
+pip install rich pydantic anthropic       # Anthropic (Claude)
+pip install rich pydantic google-genai    # Google (Gemini)
 ```
 
 ### Interactive Mode (Recommended)
@@ -37,9 +43,15 @@ pip install rich pydantic
 python -m launch_validator.cli
 ```
 
-The CLI walks you through a guided interview collecting your profile and idea details, then generates the full report.
+The CLI walks you through:
+1. **Analysis mode selection** — choose rule-based (offline) or LLM-powered analysis
+2. **LLM provider selection** — if LLM mode, pick OpenAI, Anthropic, or Google
+3. **Guided interview** — collects your profile and idea details
+4. **Full validation report** — generated using your chosen analysis engine
 
 ### Programmatic Usage
+
+#### Rule-based (offline, deterministic)
 
 ```python
 from launch_validator.engine import validate
@@ -78,11 +90,45 @@ print_report(report)              # Rich terminal output
 path = save_report(report)        # Save as Markdown
 ```
 
+#### LLM-powered (deep, nuanced analysis)
+
+```python
+from launch_validator.llm.config import LLMConfig, LLMProviderType
+from launch_validator.llm.providers import create_provider
+from launch_validator.llm_engine import validate_with_llm
+
+config = LLMConfig(
+    provider=LLMProviderType.OPENAI,   # or ANTHROPIC, GOOGLE
+    api_key="your-api-key",
+)
+provider = create_provider(config)
+report = validate_with_llm(idea, profile, provider)
+print_report(report)
+```
+
 ### Run the Demo
 
 ```bash
+# Rule-based
 PYTHONPATH=. python examples/demo.py
+
+# LLM-powered (set API key as env var)
+PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai
+PYTHONPATH=. ANTHROPIC_API_KEY=sk-... python examples/demo.py --provider anthropic
+PYTHONPATH=. GOOGLE_API_KEY=... python examples/demo.py --provider google
 ```
+
+## LLM Providers
+
+LaunchValidator supports three LLM providers for AI-powered analysis:
+
+| Provider | Default Model | API Key Env Var | Install Extra |
+|----------|--------------|-----------------|---------------|
+| **OpenAI** | `gpt-4o` | `OPENAI_API_KEY` | `pip install openai` |
+| **Anthropic** | `claude-sonnet-4-20250514` | `ANTHROPIC_API_KEY` | `pip install anthropic` |
+| **Google** | `gemini-2.0-flash` | `GOOGLE_API_KEY` | `pip install google-genai` |
+
+You can override the default model when prompted in the CLI or via the `model` parameter in `LLMConfig`.
 
 ## How Scoring Works
 
@@ -129,9 +175,15 @@ Reports are saved as Markdown to `.ideas/<idea-name>/validation.md` and can also
 ```
 launch_validator/
 ├── cli.py                    # Interactive terminal interface
-├── engine.py                 # Core validation orchestrator
+├── engine.py                 # Core rule-based validation orchestrator
+├── llm_engine.py             # LLM-powered validation engine
 ├── models.py                 # Data models (Profile, Idea, Report)
 ├── report.py                 # Rich terminal + Markdown report generation
+├── llm/                      # LLM provider abstraction
+│   ├── base.py               # Abstract LLMProvider interface
+│   ├── config.py             # Provider config, model defaults, env vars
+│   ├── prompt.py             # System & user prompts for LLM analysis
+│   └── providers.py          # OpenAI, Anthropic, Google implementations
 ├── data/
 │   ├── red_flags.py          # 24+ failure pattern definitions
 │   └── challenge_questions.py # Devil's advocate question library
