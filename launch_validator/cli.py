@@ -13,6 +13,7 @@ from rich.text import Text
 from launch_validator.engine import validate
 from launch_validator.llm.config import LLMConfig, LLMProviderType, API_KEY_ENV_VARS
 from launch_validator.models import (
+    CofounderProfile,
     ExperienceLevel,
     RiskTolerance,
     StartupIdea,
@@ -71,8 +72,23 @@ def _ask_float(prompt_text: str, default: float = 0.0) -> float:
 
 # ── Sections ─────────────────────────────────────────────────────────────────
 
-def collect_profile() -> UserProfile:
-    """Interactive profile collection."""
+def _scrape_linkedin(provider, url: str) -> tuple[str, dict | None] | None:
+    """Fetch a LinkedIn page, returning (markdown, css_data) or None on failure."""
+    try:
+        from launch_validator.scraper import fetch_linkedin_profile
+        markdown, css_data = fetch_linkedin_profile(url)
+        return markdown, css_data
+    except ImportError as e:
+        console.print(f"  [red]Error:[/red] {e}")
+        return None
+    except Exception as e:
+        console.print(f"  [yellow]Could not fetch LinkedIn page:[/yellow] {e}")
+        console.print("  [dim]You can still enter the information manually below.[/dim]")
+        return None
+
+
+def collect_profile(provider=None) -> UserProfile:
+    """Interactive profile collection, with optional LinkedIn import."""
     console.print(Panel(
         "[bold]STEP 1: YOUR PROFILE[/bold]\n"
         "We need to understand YOU to assess founder-idea fit.\n"
@@ -82,14 +98,37 @@ def collect_profile() -> UserProfile:
     ))
 
     profile = UserProfile()
-    profile.name = _ask("Your name", default="")
+
+    # Offer LinkedIn import if LLM provider is available
+    if provider is not None:
+        use_linkedin = Confirm.ask(
+            "  Import your profile from LinkedIn?",
+            default=False,
+            console=console,
+        )
+        if use_linkedin:
+            url = _ask("Your LinkedIn profile URL (e.g. https://linkedin.com/in/yourname)", required=True)
+            result = _scrape_linkedin(provider, url)
+            if result is not None:
+                page_text, css_data = result
+                with console.status("[bold cyan]Extracting profile from LinkedIn...[/bold cyan]", spinner="dots"):
+                    try:
+                        from launch_validator.scraper import extract_profile_from_linkedin
+                        profile = extract_profile_from_linkedin(page_text, provider, css_data=css_data)
+                        console.print(f"  [green]Imported profile for: {profile.name}[/green]")
+                        console.print("  [dim]Review and adjust the pre-filled values below.[/dim]\n")
+                    except Exception as e:
+                        console.print(f"  [yellow]Extraction failed:[/yellow] {e}")
+                        console.print("  [dim]Entering manually instead.[/dim]\n")
+
+    profile.name = _ask("Your name", default=profile.name or "")
 
     profile.technical_skills = ExperienceLevel(_choose(
         "Technical skills (coding, architecture, devops):",
         {"none": "None — I can't code", "beginner": "Beginner — basic scripting or no-code tools",
          "intermediate": "Intermediate — can build simple apps", "advanced": "Advanced — full-stack developer",
          "expert": "Expert — senior engineer / CTO level"},
-        default="beginner",
+        default=profile.technical_skills.value,
     ))
 
     profile.business_skills = ExperienceLevel(_choose(
@@ -98,21 +137,28 @@ def collect_profile() -> UserProfile:
          "intermediate": "Intermediate — managed projects or small teams",
          "advanced": "Advanced — led business functions / founded before",
          "expert": "Expert — serial entrepreneur / executive"},
-        default="beginner",
+        default=profile.business_skills.value,
     ))
 
-    profile.domain_experience = _ask("What industry/domain do you know best?", default="")
-    profile.years_of_experience = IntPrompt.ask("  Years of professional experience", default=0, console=console)
+    profile.domain_experience = _ask(
+        "What industry/domain do you know best?",
+        default=profile.domain_experience,
+    )
+    profile.years_of_experience = IntPrompt.ask(
+        "  Years of professional experience",
+        default=profile.years_of_experience,
+        console=console,
+    )
 
     profile.ambitions = _ask(
         "What's your big ambition? (e.g., 'build a $1M ARR business', 'quit my job', 'change healthcare')",
-        default="",
+        default=profile.ambitions,
     )
 
-    profile.available_budget = _ask_float("Available budget for this idea (USD)", default=0)
+    profile.available_budget = _ask_float("Available budget for this idea (USD)", default=profile.available_budget)
     profile.runway_months = IntPrompt.ask(
         "  How many months can you sustain yourself without income from this?",
-        default=0,
+        default=profile.runway_months,
         console=console,
     )
 
@@ -120,7 +166,7 @@ def collect_profile() -> UserProfile:
         "Time you can commit:",
         {"side_project": "Side project (<10 hrs/week)", "part_time": "Part-time (10-30 hrs/week)",
          "full_time": "Full-time (30-50 hrs/week)", "all_in": "All-in (50+ hrs/week)"},
-        default="side_project",
+        default=profile.time_commitment.value,
     ))
 
     profile.risk_tolerance = RiskTolerance(_choose(
@@ -128,23 +174,96 @@ def collect_profile() -> UserProfile:
         {"low": "Low — I need stability and safety",
          "medium": "Medium — willing to take calculated risks",
          "high": "High — comfortable with big bets and uncertainty"},
-        default="medium",
+        default=profile.risk_tolerance.value,
     ))
-
-    profile.has_cofounders = Confirm.ask("  Do you have a co-founder?", default=False, console=console)
-    if profile.has_cofounders:
-        profile.cofounder_skills = _ask("Co-founder's key skills (e.g., 'technical, backend, ML')")
 
     profile.network_strength = _ask(
         "Describe your professional network (e.g., 'strong in fintech', 'mostly developers', 'limited')",
-        default="",
+        default=profile.network_strength,
     )
+
+    # ── Co-founders ──
+    profile.has_cofounders = Confirm.ask("  Do you have co-founders?", default=False, console=console)
+    if profile.has_cofounders:
+        profile.cofounder_skills = _ask("Summarize your co-founders' key skills (e.g., 'technical, backend, ML')")
+        _collect_cofounders(profile, provider)
 
     return profile
 
 
-def collect_idea() -> StartupIdea:
-    """Interactive idea collection."""
+def _collect_cofounders(profile: UserProfile, provider=None) -> None:
+    """Collect detailed co-founder profiles (manually or via LinkedIn)."""
+    add_detailed = Confirm.ask(
+        "  Add detailed co-founder profiles? (improves founder-fit analysis)",
+        default=True,
+        console=console,
+    )
+    if not add_detailed:
+        return
+
+    while True:
+        console.print(f"\n  [bold]Co-founder #{len(profile.cofounders) + 1}[/bold]")
+
+        cofounder = None
+
+        # Offer LinkedIn import if LLM provider available
+        if provider is not None:
+            method = _choose(
+                "How would you like to add this co-founder?",
+                {
+                    "linkedin": "Import from LinkedIn",
+                    "manual": "Enter manually",
+                },
+                default="manual",
+            )
+            if method == "linkedin":
+                url = _ask("Co-founder's LinkedIn URL", required=True)
+                result = _scrape_linkedin(provider, url)
+                if result is not None:
+                    page_text, css_data = result
+                    with console.status(
+                        "[bold cyan]Extracting co-founder profile...[/bold cyan]",
+                        spinner="dots",
+                    ):
+                        try:
+                            from launch_validator.scraper import extract_cofounder_from_linkedin
+                            cofounder = extract_cofounder_from_linkedin(
+                                page_text, provider, url, css_data=css_data,
+                            )
+                            console.print(f"  [green]Imported: {cofounder.name} — {cofounder.role}[/green]")
+                        except Exception as e:
+                            console.print(f"  [yellow]Extraction failed:[/yellow] {e}")
+
+        if cofounder is None:
+            cofounder = CofounderProfile()
+            cofounder.name = _ask("Co-founder's name", required=True)
+            cofounder.role = _ask("Role (e.g., CTO, COO, CPO)", default="")
+            cofounder.technical_skills = ExperienceLevel(_choose(
+                "Technical skills:",
+                {"none": "None", "beginner": "Beginner", "intermediate": "Intermediate",
+                 "advanced": "Advanced", "expert": "Expert"},
+                default="beginner",
+            ))
+            cofounder.business_skills = ExperienceLevel(_choose(
+                "Business skills:",
+                {"none": "None", "beginner": "Beginner", "intermediate": "Intermediate",
+                 "advanced": "Advanced", "expert": "Expert"},
+                default="beginner",
+            ))
+            cofounder.domain_experience = _ask("Domain experience", default="")
+            cofounder.years_of_experience = IntPrompt.ask(
+                "  Years of experience", default=0, console=console
+            )
+
+        profile.cofounders.append(cofounder)
+        console.print(f"  [green]Added co-founder: {cofounder.name}[/green]")
+
+        if not Confirm.ask("  Add another co-founder?", default=False, console=console):
+            break
+
+
+def collect_idea(provider=None) -> StartupIdea:
+    """Interactive idea collection, with optional website import."""
     console.print(Panel(
         "[bold]STEP 2: YOUR STARTUP IDEA[/bold]\n"
         "Describe your idea honestly. The more specific you are,\n"
@@ -155,31 +274,61 @@ def collect_idea() -> StartupIdea:
     ))
 
     idea = StartupIdea()
-    idea.name = _ask("Idea name / working title", required=True)
-    idea.one_liner = _ask("One-liner: describe it in one sentence", required=True)
+
+    # Offer website import if LLM provider is available
+    if provider is not None:
+        use_website = Confirm.ask(
+            "  Import startup details from a website?",
+            default=False,
+            console=console,
+        )
+        if use_website:
+            url = _ask("Startup website URL (e.g. https://yourstartup.com)", required=True)
+            try:
+                from launch_validator.scraper import fetch_page, extract_idea_from_website
+                with console.status("[bold cyan]Fetching website...[/bold cyan]", spinner="dots"):
+                    page_text = fetch_page(url)
+                with console.status("[bold cyan]Extracting startup details...[/bold cyan]", spinner="dots"):
+                    idea = extract_idea_from_website(page_text, provider)
+                console.print(f"  [green]Imported: {idea.name} — {idea.one_liner}[/green]")
+                console.print("  [dim]Review and adjust the pre-filled values below.[/dim]\n")
+            except ImportError as e:
+                console.print(f"  [red]Error:[/red] {e}")
+            except Exception as e:
+                console.print(f"  [yellow]Could not extract from website:[/yellow] {e}")
+                console.print("  [dim]Entering manually instead.[/dim]\n")
+
+    idea.name = _ask("Idea name / working title", default=idea.name, required=True)
+    idea.one_liner = _ask("One-liner: describe it in one sentence", default=idea.one_liner, required=True)
 
     console.print("\n  [dim]Now let's go deeper...[/dim]")
 
     idea.problem = _ask(
         "What PROBLEM are you solving? (Be specific — who has this pain and how bad is it?)",
+        default=idea.problem,
         required=True,
     )
     idea.target_customer = _ask(
         "Who is your TARGET CUSTOMER? (Job title, company size, industry — not 'everyone')",
+        default=idea.target_customer,
         required=True,
     )
     idea.solution = _ask(
         "What is your SOLUTION? (How does your product solve the problem?)",
+        default=idea.solution,
         required=True,
     )
     idea.revenue_model = _ask(
         "How will you MAKE MONEY? (Subscription, transaction fee, licensing, etc. + pricing if known)",
+        default=idea.revenue_model,
     )
     idea.unique_value_proposition = _ask(
         "What's your UNIQUE VALUE PROPOSITION? (Why are you 10x better than alternatives?)",
+        default=idea.unique_value_proposition,
     )
     idea.existing_alternatives = _ask(
         "What ALTERNATIVES exist today? (Competitors, workarounds, or 'doing nothing')",
+        default=idea.existing_alternatives,
     )
     idea.unfair_advantage = _ask(
         "What's your UNFAIR ADVANTAGE? (Unique expertise, data, network, or technology)",
@@ -188,7 +337,7 @@ def collect_idea() -> StartupIdea:
     idea.stage = _choose(
         "Current stage:",
         {"idea": "Just an idea", "mvp": "Building/built an MVP", "launched": "Already launched with users"},
-        default="idea",
+        default=idea.stage if idea.stage in ("idea", "mvp", "launched") else "idea",
     )
 
     idea.market_size_estimate = _ask(
@@ -304,13 +453,10 @@ def main() -> None:
 
     try:
         llm_config = choose_analysis_mode()
-        profile = collect_profile()
-        idea = collect_idea()
 
-        console.print("\n")
-
+        # Create provider early so it can be used for scraping during collection
+        provider = None
         if llm_config is not None:
-            # LLM-powered analysis
             from launch_validator.llm.providers import create_provider
             from launch_validator.llm_engine import validate_with_llm
 
@@ -318,10 +464,15 @@ def main() -> None:
                 provider = create_provider(llm_config)
             except ImportError as e:
                 console.print(f"\n  [red]Error:[/red] {e}")
-                console.print("  [dim]Falling back to rule-based analysis.[/dim]\n")
+                console.print("  [dim]LLM features disabled. Falling back to rule-based analysis.[/dim]\n")
                 llm_config = None
 
-        if llm_config is not None:
+        profile = collect_profile(provider)
+        idea = collect_idea(provider)
+
+        console.print("\n")
+
+        if llm_config is not None and provider is not None:
             with console.status(
                 f"[bold cyan]Running LLM-powered analysis via {provider.name}...[/bold cyan]",
                 spinner="dots",

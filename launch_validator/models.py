@@ -46,6 +46,18 @@ class Verdict(Enum):
 # ── User Profile ─────────────────────────────────────────────────────────────
 
 @dataclass
+class CofounderProfile:
+    """Lightweight profile for a co-founder."""
+    name: str = ""
+    technical_skills: ExperienceLevel = ExperienceLevel.NONE
+    business_skills: ExperienceLevel = ExperienceLevel.NONE
+    domain_experience: str = ""
+    years_of_experience: int = 0
+    role: str = ""                                # e.g. "CTO", "COO"
+    linkedin_url: str = ""
+
+
+@dataclass
 class UserProfile:
     name: str = ""
     technical_skills: ExperienceLevel = ExperienceLevel.NONE
@@ -57,6 +69,7 @@ class UserProfile:
     risk_tolerance: RiskTolerance = RiskTolerance.MEDIUM
     has_cofounders: bool = False
     cofounder_skills: str = ""
+    cofounders: list[CofounderProfile] = field(default_factory=list)
     ambitions: str = ""                           # what they want to achieve
     runway_months: int = 0                        # how long they can sustain
     network_strength: str = ""                    # description of network/contacts

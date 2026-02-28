@@ -18,6 +18,7 @@ anthropic = ["anthropic>=0.30"]
 google = ["google-genai>=1.0"]
 ollama = ["ollama>=0.4"]
 cache = ["langchain-core>=0.3", "langchain-community>=0.3"]
+scrape = ["crawl4ai>=0.8"]
 all-llm = [
     "openai>=1.0",
     "anthropic>=0.30",
@@ -25,6 +26,7 @@ all-llm = [
     "ollama>=0.4",
     "langchain-core>=0.3",
     "langchain-community>=0.3",
+    "crawl4ai>=0.8",
 ]
 
 [project.scripts]

@@ -21,6 +21,12 @@ Usage:
 
     # Disable cache
     PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai --no-cache
+
+    # Import profile from LinkedIn (requires --provider and scrape extras)
+    PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai --linkedin-url https://linkedin.com/in/someone
+
+    # Import idea from startup website (requires --provider and scrape extras)
+    PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai --website-url https://example.com
 """
 
 import argparse
@@ -61,6 +67,16 @@ def main():
         "--ollama-host",
         default="",
         help="Ollama server URL (default: http://localhost:11434).",
+    )
+    parser.add_argument(
+        "--linkedin-url",
+        default="",
+        help="Import founder profile from a LinkedIn URL (requires --provider and scrape extras).",
+    )
+    parser.add_argument(
+        "--website-url",
+        default="",
+        help="Import startup idea from a website URL (requires --provider and scrape extras).",
     )
     args = parser.parse_args()
 
@@ -143,6 +159,30 @@ def main():
         )
         provider = create_provider(config)
         print(f"Using LLM provider: {provider.name}")
+
+        # ── Optional: import profile from LinkedIn ─────────────────────
+        if args.linkedin_url:
+            from launch_validator.scraper import fetch_linkedin_profile, extract_profile_from_linkedin
+
+            print(f"Importing profile from: {args.linkedin_url}")
+            markdown, css_data = fetch_linkedin_profile(args.linkedin_url)
+            profile = extract_profile_from_linkedin(markdown, provider, css_data=css_data)
+            print(f"Imported: {profile.name}")
+            # Keep demo defaults for fields LinkedIn can't provide
+            profile.available_budget = profile.available_budget or 25000
+            profile.time_commitment = profile.time_commitment or TimeCommitment.FULL_TIME
+            profile.risk_tolerance = profile.risk_tolerance or RiskTolerance.HIGH
+            profile.runway_months = profile.runway_months or 14
+
+        # ── Optional: import idea from website ─────────────────────────
+        if args.website_url:
+            from launch_validator.scraper import fetch_page, extract_idea_from_website
+
+            print(f"Importing idea from: {args.website_url}")
+            page_text = fetch_page(args.website_url)
+            idea = extract_idea_from_website(page_text, provider)
+            print(f"Imported: {idea.name} — {idea.one_liner}")
+
         report = validate_with_llm(idea, profile, provider)
     else:
         print("Using rule-based analysis (pass --provider to use an LLM)")

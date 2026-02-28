@@ -142,6 +142,19 @@ def build_user_prompt(idea: StartupIdea, profile: UserProfile) -> str:
     sections.append(f"Ambitions: {profile.ambitions or 'Not specified'}")
     sections.append(f"Network: {profile.network_strength or 'Not specified'}")
 
+    if profile.cofounders:
+        sections.append("")
+        sections.append("=== CO-FOUNDERS ===")
+        for i, cf in enumerate(profile.cofounders, 1):
+            sections.append(f"Co-founder {i}: {cf.name or 'Unnamed'}")
+            if cf.role:
+                sections.append(f"  Role: {cf.role}")
+            sections.append(f"  Technical Skills: {cf.technical_skills.value}")
+            sections.append(f"  Business Skills: {cf.business_skills.value}")
+            if cf.domain_experience:
+                sections.append(f"  Domain Experience: {cf.domain_experience}")
+            sections.append(f"  Years of Experience: {cf.years_of_experience}")
+
     sections.append("")
     sections.append("=== STARTUP IDEA ===")
     sections.append(f"Name: {idea.name}")

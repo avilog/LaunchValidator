@@ -39,6 +39,9 @@ pip install rich pydantic ollama          # Ollama (local models)
 
 # With response caching (recommended — saves time & API cost on repeated runs)
 pip install rich pydantic langchain-core langchain-community
+
+# With web scraping (LinkedIn profile import, website import)
+pip install rich pydantic crawl4ai && crawl4ai-setup
 ```
 
 ### Interactive Mode (Recommended)
@@ -50,8 +53,11 @@ python -m launch_validator.cli
 The CLI walks you through:
 1. **Analysis mode selection** — choose rule-based (offline) or LLM-powered analysis
 2. **LLM provider selection** — if LLM mode, pick OpenAI, Anthropic, Google, or Ollama (local)
-3. **Guided interview** — collects your profile and idea details
-4. **Full validation report** — generated using your chosen analysis engine
+3. **Profile import** — optionally import your profile from LinkedIn (Playwright-authenticated scraping)
+4. **Idea import** — optionally import startup details from a website (Crawl4AI extraction)
+5. **Co-founder profiles** — add detailed co-founder profiles (manually or via LinkedIn)
+6. **Guided interview** — review/adjust imported data or enter everything manually
+7. **Full validation report** — generated using your chosen analysis engine
 
 ### Programmatic Usage
 
@@ -128,6 +134,12 @@ PYTHONPATH=. python examples/demo.py --provider ollama --model mistral
 
 # Disable cache for a fresh analysis
 PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai --no-cache
+
+# Import profile from LinkedIn (first run opens browser for login)
+PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai --linkedin-url https://linkedin.com/in/someone
+
+# Import idea from startup website
+PYTHONPATH=. OPENAI_API_KEY=sk-... python examples/demo.py --provider openai --website-url https://example.com
 ```
 
 ## LLM Providers
@@ -164,6 +176,57 @@ LLM responses are cached by default using a LangChain SQLite cache stored at `.c
 To disable caching, answer "No" when prompted in the CLI, or pass `--no-cache` in the demo, or set `use_cache=False` in `LLMConfig`.
 
 To clear the cache, delete `.cache/llm_cache.db`.
+
+## Web Scraping (LinkedIn + Websites)
+
+LaunchValidator can import founder profiles from LinkedIn and startup details from any website, using **Playwright** for authenticated browser sessions and **Crawl4AI** for content extraction.
+
+### How It Works
+
+1. **Playwright** manages browser state — on first LinkedIn scrape, a visible Chromium window opens for you to log in manually. Your session is saved to `.cache/browser_profile/` and reused for all future scrapes.
+2. **Crawl4AI** renders JavaScript-heavy pages via Playwright and extracts content as markdown + structured data via CSS selectors (`JsonCssExtractionStrategy`).
+3. **LLM extraction** turns the scraped content into structured `UserProfile` / `StartupIdea` / `CofounderProfile` dataclasses.
+
+### Setup
+
+```bash
+pip install crawl4ai && crawl4ai-setup
+```
+
+The first time you scrape a LinkedIn profile, a browser window will open. Log in to LinkedIn and wait for your feed to load — the session is saved automatically.
+
+### CLI Usage
+
+In LLM mode, the CLI offers:
+- **"Import your profile from LinkedIn?"** — paste your LinkedIn URL
+- **"Import startup details from a website?"** — paste any URL
+- **"Add detailed co-founder profiles?"** — add co-founders manually or via LinkedIn
+
+### Programmatic Usage
+
+```python
+from launch_validator.scraper import (
+    fetch_page,                        # Any URL → markdown
+    fetch_linkedin_profile,            # LinkedIn URL → (markdown, css_data)
+    extract_profile_from_linkedin,     # markdown + LLM → UserProfile
+    extract_cofounder_from_linkedin,   # markdown + LLM → CofounderProfile
+    extract_idea_from_website,         # markdown + LLM → StartupIdea
+)
+
+# Import a founder profile from LinkedIn
+markdown, css_data = fetch_linkedin_profile("https://linkedin.com/in/someone")
+profile = extract_profile_from_linkedin(markdown, provider, css_data=css_data)
+
+# Import a startup idea from a website
+page_text = fetch_page("https://example.com")
+idea = extract_idea_from_website(page_text, provider)
+```
+
+## Co-Founder Profiles
+
+In LLM mode, you can add detailed profiles for each co-founder (manually or imported from LinkedIn). This enriches the **Founder-Idea Fit** analysis by giving the LLM a full picture of your team's combined skills, experience, and gaps.
+
+Each co-founder profile includes: name, role, technical skills, business skills, domain experience, and years of experience.
 
 ## How Scoring Works
 
@@ -212,8 +275,9 @@ launch_validator/
 ├── cli.py                    # Interactive terminal interface
 ├── engine.py                 # Core rule-based validation orchestrator
 ├── llm_engine.py             # LLM-powered validation engine
-├── models.py                 # Data models (Profile, Idea, Report)
+├── models.py                 # Data models (Profile, Idea, CofounderProfile, Report)
 ├── report.py                 # Rich terminal + Markdown report generation
+├── scraper.py                # Playwright auth + Crawl4AI extraction (LinkedIn, websites)
 ├── llm/                      # LLM provider abstraction
 │   ├── base.py               # Abstract LLMProvider interface
 │   ├── cache.py              # LangChain SQLite response cache wrapper
